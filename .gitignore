@@ -1,0 +1,4 @@
+/kindle-dash-render
+*.png
+!assets/*.png
+dash.png

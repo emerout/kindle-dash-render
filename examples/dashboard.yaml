@@ -1,0 +1,69 @@
+# Exemple de dashboard.
+#
+# En cluster, ce fichier est fourni par le ConfigMap monté sur /config et relu
+# à chaud : modifier le layout ne demande aucun redémarrage de pod.
+#
+# Pour composer le tien à partir de tes vraies entités :
+#   HA_URL=... HA_TOKEN=... kindle-dash-render -list-entities
+
+screen:
+  # On dessine en paysage puis on tourne de 90° : la dalle du Kindle est en
+  # portrait 600x800, mais l'appareil est posé sur le côté.
+  width: 800
+  height: 600
+  rotate: 90
+  margin: 12
+  # Dalle e-ink 4 bits : au-delà de 16 niveaux le contrôleur trame de toute façon.
+  gray_levels: 16
+
+header:
+  title: Maison
+  show_time: true
+  show_date: true
+  # Alimenté par ?battery=NN que le Kindle ajoute à sa requête.
+  show_battery: true
+
+sections:
+  - title: Salon
+    columns: 3
+    tiles:
+      - type: state
+        entity: sensor.salon_temperature
+        name: Température
+        unit: "°C"
+        decimals: 1
+      - type: state
+        entity: sensor.salon_humidite
+        name: Humidité
+        unit: "%"
+        decimals: 0
+      - type: binary
+        entity: light.salon_plafond
+        name: Plafond
+
+  - title: Énergie
+    columns: 2
+    tiles:
+      - type: state
+        entity: sensor.teleinfo_puissance
+        name: Consommation
+        unit: W
+        decimals: 0
+      - type: sparkline
+        entity: sensor.teleinfo_puissance
+        name: Sur 24 h
+        hours: 24
+        decimals: 0
+
+  - title: Extérieur
+    columns: 2
+    tiles:
+      - type: weather
+        entity: weather.maison
+        name: Météo
+        forecast: 3
+      - type: state
+        entity: sensor.exterieur_temperature
+        name: Extérieur
+        unit: "°C"
+        decimals: 1

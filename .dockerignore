@@ -1,0 +1,8 @@
+.git
+.github
+.gitignore
+Makefile
+README.md
+examples
+*.png
+kindle-dash-render
