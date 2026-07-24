@@ -131,7 +131,7 @@ embarqué dans les releases de `kindle-dash`.
 ```sh
 #!/usr/bin/env sh
 export WIFI_TEST_IP=${WIFI_TEST_IP:-1.1.1.1}
-export REFRESH_SCHEDULE=${REFRESH_SCHEDULE:-"*/15 6-23 * * *"}
+export REFRESH_SCHEDULE=${REFRESH_SCHEDULE:-"*/1 6-23 * * *"}
 export TIMEZONE="Europe/Paris"
 
 # Un rafraîchissement complet toutes les 4 mises à jour partielles, pour effacer

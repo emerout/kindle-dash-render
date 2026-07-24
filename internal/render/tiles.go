@@ -201,22 +201,35 @@ func (r *Renderer) drawSparklineTile(img *image.Gray, inner image.Rectangle, t c
 	st, name, unit, icon, ok := resolve(t, d)
 	top := r.tileHeader(img, inner, name, icon, grayMid)
 
-	// Valeur courante, alignée à droite sous l'en-tête.
-	curFace := r.face("bold", clampSize(float64(inner.Dy())*0.26, 13, 20))
+	var cur string
 	if ok && st.Available() {
-		cur := st.State
+		cur = st.State
 		if f, isNum := st.Float(); isNum {
 			cur = formatFloat(f, t.Decimals)
 		}
 		if unit != "" {
 			cur += " " + unit
 		}
-		drawTextRight(img, curFace, inner.Max.X, top+ascent(curFace), cur, black)
+	}
+	curFace := r.face("bold", clampSize(float64(inner.Dy())*0.40, 17, 34))
+
+	// drawCur superpose la valeur courante en grand dans rect, avec un halo
+	// blanc pour rester lisible par-dessus le tracé recouvert.
+	drawCur := func(rect image.Rectangle) {
+		if cur == "" || rect.Dy() < lineHeight(curFace) {
+			return
+		}
+		baseline := centerBaseline(curFace, rect.Min.Y, rect.Max.Y)
+		const haloPad = 2
+		halo := image.Rect(rect.Min.X-haloPad, baseline-ascent(curFace)-haloPad, rect.Min.X+measure(curFace, cur)+haloPad, baseline+descent(curFace)+haloPad)
+		fillRect(img, halo, white)
+		drawText(img, curFace, rect.Min.X, baseline, cur, black)
 	}
 
 	pts := d.History[t.Entity]
-	area := image.Rect(inner.Min.X, top+lineHeight(curFace)+2, inner.Max.X, inner.Max.Y)
+	area := image.Rect(inner.Min.X, top, inner.Max.X, inner.Max.Y)
 	if area.Dy() < 8 || len(pts) < 2 {
+		drawCur(area)
 		return
 	}
 
@@ -232,6 +245,7 @@ func (r *Renderer) drawSparklineTile(img *image.Gray, inner image.Rectangle, t c
 	t0, t1 := pts[0].T, pts[len(pts)-1].T
 	span := t1.Sub(t0).Seconds()
 	if span <= 0 {
+		drawCur(area)
 		return
 	}
 
@@ -242,6 +256,7 @@ func (r *Renderer) drawSparklineTile(img *image.Gray, inner image.Rectangle, t c
 
 	plot := image.Rect(area.Min.X+measure(lblFace, formatFloat(maxV, t.Decimals))+4, area.Min.Y, area.Max.X, area.Max.Y)
 	if plot.Dx() < 4 {
+		drawCur(area)
 		return
 	}
 	hLine(img, plot.Min.X, plot.Max.X, plot.Max.Y, grayLight)
@@ -263,6 +278,8 @@ func (r *Renderer) drawSparklineTile(img *image.Gray, inner image.Rectangle, t c
 		thickLine(img, px, py, x, y, black, 2)
 		px, py = x, y
 	}
+
+	drawCur(plot)
 }
 
 // weatherIcon traduit une condition Home Assistant en icône MDI.
