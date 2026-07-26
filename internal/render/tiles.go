@@ -42,7 +42,7 @@ func (r *Renderer) fitFace(kind, s string, maxW int, size, min float64) font.Fac
 // drawTile trace le cadre puis délègue au dessin propre au type de tuile.
 // Appelé avec le mutex du Renderer déjà pris.
 func (r *Renderer) drawTile(img *image.Gray, box image.Rectangle, t config.Tile, d Data) {
-	strokeRect(img, box, grayBorder, 1)
+	strokeRoundRect(img, box, grayBorder, 1, tileRadius)
 	inner := box.Inset(tilePad)
 	if inner.Dx() <= 0 || inner.Dy() <= 0 {
 		return
@@ -225,8 +225,9 @@ func (r *Renderer) drawSparklineTile(img *image.Gray, inner image.Rectangle, t c
 	}
 	curFace := r.face("bold", clampSize(float64(inner.Dy())*0.40, 17, 34))
 
-	// drawCur superpose la valeur courante en grand dans rect, avec un halo
-	// blanc pour rester lisible par-dessus le tracé recouvert.
+	// drawCur superpose la valeur courante en grand dans rect. La portion de
+	// courbe recouverte n'est pas effacée mais éclaircie : le tracé continue de
+	// se lire en gris derrière la valeur, qui reste en noir au premier plan.
 	drawCur := func(rect image.Rectangle) {
 		if cur == "" || rect.Dy() < lineHeight(curFace) {
 			return
@@ -234,7 +235,7 @@ func (r *Renderer) drawSparklineTile(img *image.Gray, inner image.Rectangle, t c
 		baseline := centerBaseline(curFace, rect.Min.Y, rect.Max.Y)
 		const haloPad = 2
 		halo := image.Rect(rect.Min.X-haloPad, baseline-ascent(curFace)-haloPad, rect.Min.X+measure(curFace, cur)+haloPad, baseline+descent(curFace)+haloPad)
-		fillRect(img, halo, white)
+		lightenRect(img, halo, grayMid)
 		drawText(img, curFace, rect.Min.X, baseline, cur, black)
 	}
 
@@ -261,17 +262,14 @@ func (r *Renderer) drawSparklineTile(img *image.Gray, inner image.Rectangle, t c
 		return
 	}
 
-	// Bornes en tout petit à gauche : deux repères suffisent à donner l'échelle.
-	lblFace := r.face("regular", 9)
-	drawText(img, lblFace, area.Min.X, area.Min.Y+ascent(lblFace), formatFloat(maxV, t.Decimals), grayMid)
-	drawText(img, lblFace, area.Min.X, area.Max.Y, formatFloat(minV, t.Decimals), grayMid)
-
-	plot := image.Rect(area.Min.X+measure(lblFace, formatFloat(maxV, t.Decimals))+4, area.Min.Y, area.Max.X, area.Max.Y)
+	// Ni graduation ni ligne de base : la valeur courante donne l'ordre de
+	// grandeur, la courbe seule donne la tendance. Le tracé occupe donc toute la
+	// boîte disponible.
+	plot := area
 	if plot.Dx() < 4 {
 		drawCur(area)
 		return
 	}
-	hLine(img, plot.Min.X, plot.Max.X, plot.Max.Y, grayLight)
 
 	rng := maxV - minV
 	yFor := func(v float64) int {
@@ -411,11 +409,54 @@ func (r *Renderer) drawTextTile(img *image.Gray, inner image.Rectangle, t config
 	drawTextCenter(img, f, cx, cy, truncate(f, s, inner.Dx()), black)
 }
 
-// drawClockTile : heure courante en grand.
+// drawClockTile : heure courante en grand, suivie au besoin de la date et du
+// niveau de batterie du Kindle. Il n'y a plus de bandeau supérieur : c'est
+// cette tuile qui porte ces trois informations.
 func (r *Renderer) drawClockTile(img *image.Gray, inner image.Rectangle, t config.Tile, d Data) {
-	s := d.Now.Format(t.Format)
-	f := r.fitFace("bold", s, inner.Dx(), clampSize(float64(inner.Dy())*0.55, 18, 48), 12)
+	date, battery := "", ""
+	if t.ShowDate {
+		date = frDate(d.Now)
+	}
+	if t.ShowBattery && d.Battery != "" {
+		battery = "Batterie " + d.Battery + " %"
+	}
+
+	// Chaque ligne secondaire prend sa part de la hauteur : l'heure reste
+	// dominante sans pousser le bloc hors de la tuile.
+	share := 0.55
+	if date != "" {
+		share -= 0.13
+	}
+	if battery != "" {
+		share -= 0.11
+	}
+
+	h := float64(inner.Dy())
+	timeStr := d.Now.Format(t.Format)
+	timeFace := r.fitFace("bold", timeStr, inner.Dx(), clampSize(h*share, 18, 48), 12)
+	subFace := r.face("regular", clampSize(h*0.13, 10, 15))
+
+	total := lineHeight(timeFace)
+	for _, s := range []string{date, battery} {
+		if s != "" {
+			total += lineHeight(subFace) + 2
+		}
+	}
+
 	cx := (inner.Min.X + inner.Max.X) / 2
-	cy := (inner.Min.Y+inner.Max.Y)/2 + ascent(f)/2
-	drawTextCenter(img, f, cx, cy, s, black)
+	y := inner.Min.Y + (inner.Dy()-total)/2
+	if y < inner.Min.Y {
+		y = inner.Min.Y
+	}
+
+	drawTextCenter(img, timeFace, cx, y+ascent(timeFace), timeStr, black)
+	y += lineHeight(timeFace)
+	for _, s := range []string{date, battery} {
+		if s == "" {
+			continue
+		}
+		y += 2
+		drawTextCenter(img, subFace, cx, y+ascent(subFace), truncate(subFace, s, inner.Dx()), grayDark)
+		y += lineHeight(subFace)
+	}
 }

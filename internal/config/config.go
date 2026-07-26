@@ -50,14 +50,6 @@ func (s Screen) RotateDeg() int {
 	return *s.Rotate
 }
 
-// Header décrit le bandeau supérieur.
-type Header struct {
-	Title       string `yaml:"title"`
-	ShowTime    bool   `yaml:"show_time"`
-	ShowDate    bool   `yaml:"show_date"`
-	ShowBattery bool   `yaml:"show_battery"`
-}
-
 // Tile est une tuile du dashboard. Tous les champs ne sont pas pertinents pour
 // tous les types ; la validation vérifie ceux qui sont obligatoires.
 type Tile struct {
@@ -75,6 +67,11 @@ type Tile struct {
 	// Text/Clock : contenu statique et format d'heure (layout Go).
 	Text   string `yaml:"text"`
 	Format string `yaml:"format"`
+	// Clock : lignes secondaires sous l'heure. Il n'y a plus de bandeau
+	// supérieur, c'est cette tuile qui porte la date et la batterie du Kindle
+	// (alimentée par ?battery=NN).
+	ShowDate    bool `yaml:"show_date"`
+	ShowBattery bool `yaml:"show_battery"`
 	// Binary : libellés personnalisés pour les deux états.
 	OnLabel  string `yaml:"on_label"`
 	OffLabel string `yaml:"off_label"`
@@ -95,10 +92,10 @@ type Column struct {
 	Rows  []Row   `yaml:"rows"`
 }
 
-// Config est le dashboard complet.
+// Config est le dashboard complet. Il n'y a pas de bandeau supérieur : toute la
+// surface utile est occupée par les colonnes de tuiles.
 type Config struct {
 	Screen  Screen   `yaml:"screen"`
-	Header  Header   `yaml:"header"`
 	Columns []Column `yaml:"columns"`
 }
 
@@ -134,9 +131,6 @@ func (c *Config) applyDefaults() {
 	}
 	if c.Screen.GrayLevels == 0 {
 		c.Screen.GrayLevels = 16
-	}
-	if c.Header.Title == "" {
-		c.Header.Title = "Maison"
 	}
 	for i := range c.Columns {
 		col := &c.Columns[i]

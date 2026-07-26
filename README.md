@@ -76,10 +76,10 @@ modifier le dashboard ne demande aucun redémarrage de pod.
 
 ```yaml
 screen:  { width: 600, height: 800, rotate: 0, margin: 12, gray_levels: 16 }
-header:  { title: "Maison", show_time: true, show_date: true, show_battery: true }
 columns:
   - width: 1
     rows:
+      - tiles: [ { type: clock, show_date: true, show_battery: true } ]
       - tiles: [ { type: state, entity: sensor.salon_temperature, name: Temp, unit: "°C", decimals: 1 } ]
       - tiles: [ { type: binary, entity: light.salon_plafond, name: Plafond }, { type: sparkline, entity: sensor.salon_temperature, hours: 24 } ]
   - width: 1
@@ -90,6 +90,10 @@ columns:
 Types de tuiles : `state`, `binary`, `weather`, `sparkline`, `text`, `clock`. Les icônes
 `mdi:*` déclarées par les entités Home Assistant sont rendues depuis la police Material Design
 Icons embarquée (7448 glyphes).
+
+Il n'y a **pas de bandeau supérieur** : la page n'est faite que de tuiles, aux cadres à coins
+arrondis. L'heure, la date et le niveau de batterie du Kindle sont portés par une tuile `clock`,
+placée où on veut dans le layout (`show_date`, `show_battery`, et `format` au format Go).
 
 Le layout est toujours **2 colonnes**, la première à gauche, dont la largeur (`width`) est un
 poids relatif (comme un flex-grow) : inutile de calculer des pixels, les colonnes se partagent la

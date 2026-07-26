@@ -20,7 +20,6 @@ import (
 
 const testYAML = `
 screen: { width: 800, height: 600, rotate: 90, margin: 12, gray_levels: 16 }
-header: { title: "Maison", show_time: true, show_battery: true }
 columns:
   - width: 1
     rows:
@@ -30,7 +29,7 @@ columns:
   - width: 1
     rows:
       - tiles:
-          - { type: clock }
+          - { type: clock, show_date: true, show_battery: true }
 `
 
 // fakeHA simule Home Assistant et peut être basculé en panne à la demande.
@@ -185,7 +184,7 @@ func TestConfigHotReload(t *testing.T) {
 	_, before := get(t, h, "/dash.png")
 
 	// Le mtime a une granularité limitée : on le force explicitement.
-	modified := bytes.ReplaceAll([]byte(testYAML), []byte(`title: "Maison"`), []byte(`title: "Autre titre"`))
+	modified := bytes.ReplaceAll([]byte(testYAML), []byte(`name: Temp`), []byte(`name: Autre libellé`))
 	if err := os.WriteFile(path, modified, 0o600); err != nil {
 		t.Fatalf("réécriture config: %v", err)
 	}

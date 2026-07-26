@@ -17,19 +17,22 @@ screen:
   # Dalle e-ink 4 bits : au-delà de 16 niveaux le contrôleur trame de toute façon.
   gray_levels: 16
 
-header:
-  title: Maison
-  show_time: true
-  show_date: true
-  # Alimenté par ?battery=NN que le Kindle ajoute à sa requête.
-  show_battery: true
-
+# Il n'y a pas de bandeau supérieur : l'heure, la date et la batterie du Kindle
+# sont portées par une tuile `clock` (cf. plus bas).
+#
 # 2 colonnes de largeur configurable (poids relatif, comme un flex-grow).
 # Chaque ligne d'une colonne contient soit 1 tuile (pleine largeur de colonne),
 # soit 2 tuiles (côte à côte, demi-largeur chacune).
 columns:
   - width: 1
     rows:
+      # La tuile d'en-tête : heure, date, et batterie du Kindle (alimentée par
+      # le ?battery=NN que l'appareil ajoute à sa requête).
+      - tiles:
+          - type: clock
+            format: "15:04"
+            show_date: true
+            show_battery: true
       - tiles:
           - type: state
             entity: sensor.salon_temperature

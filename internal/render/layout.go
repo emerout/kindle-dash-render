@@ -10,14 +10,15 @@ import (
 
 // Constantes de mise en page, en pixels sur le canvas paysage.
 const (
-	headerHeight   = 60
 	columnGap      = 10
 	rowGap         = 6
 	pairGap        = 8
 	minColumnWidth = 46
 	minRowHeight   = 46
 	tilePad        = 8
-	separatorAfter = 8
+	// Rayon des coins des cadres de tuiles. Réduit automatiquement pour une
+	// tuile plus petite que le rayon (cf. strokeRoundRect).
+	tileRadius = 10
 )
 
 // Jours et mois en français : le paquet time de Go ne localise pas, et une
@@ -50,50 +51,23 @@ func (r *Renderer) Canvas(cfg *config.Config, d Data) *image.Gray {
 	img := image.NewGray(image.Rect(0, 0, cfg.Screen.Width, cfg.Screen.Height))
 	fillRect(img, img.Bounds(), white)
 
+	// Pas de bandeau supérieur : les colonnes occupent toute la surface utile,
+	// et l'heure, la date et la batterie sont portées par une tuile `clock`.
 	m := cfg.Screen.Margin
-	x0, x1 := m, cfg.Screen.Width-m
-	y := r.drawHeader(img, cfg, d, x0, x1, m)
-
-	r.drawColumns(img, cfg, d, x0, x1, y, cfg.Screen.Height-m)
+	r.drawColumns(img, cfg, d, m, cfg.Screen.Width-m, m, cfg.Screen.Height-m)
 	return img
-}
-
-// drawHeader dessine le bandeau supérieur et renvoie l'ordonnée libre en
-// dessous du séparateur.
-func (r *Renderer) drawHeader(img *image.Gray, cfg *config.Config, d Data, x0, x1, y0 int) int {
-	titleFace := r.face("bold", 25)
-	timeFace := r.face("bold", 34)
-	dateFace := r.face("regular", 14)
-	metaFace := r.face("regular", 12)
-
-	// Titre à gauche, heure à droite : les deux sur la même ligne de base
-	// optique pour équilibrer le bandeau.
-	drawText(img, titleFace, x0, y0+28, cfg.Header.Title, black)
-
-	if cfg.Header.ShowTime {
-		drawTextRight(img, timeFace, x1, y0+32, d.Now.Format("15:04"), black)
-	}
-	if cfg.Header.ShowDate {
-		drawTextRight(img, dateFace, x1, y0+52, frDate(d.Now), grayDark)
-	}
-	if cfg.Header.ShowBattery && d.Battery != "" {
-		drawText(img, metaFace, x0, y0+50, "Batterie "+d.Battery+"%", grayDark)
-	}
-
-	sep := y0 + headerHeight
-	hLine(img, x0, x1, sep, grayMid)
-	return sep + separatorAfter
 }
 
 // drawColumns juxtaposte les colonnes horizontalement sur x0..x1, au prorata de
 // leur poids. La colonne déclarée en premier dans le YAML est la plus à gauche.
 //
 // Le repère est celui du canvas, qui est aussi celui de lecture : x va de la
-// gauche vers la droite, y du haut vers le bas — comme le montre drawHeader, qui
-// écrit le titre en x0 et l'heure alignée à droite sur x1. La rotation finale de
-// Finalize n'entre pas en jeu ici : elle ne sert qu'à faire correspondre les
-// pixels à l'orientation de la dalle, et s'annule soit parce que le canvas est
-// déjà portrait (rotate 0), soit parce que l'appareil est posé sur le côté.
+// gauche vers la droite, y du haut vers le bas — comme le montre drawColumn, qui
+// partage x entre deux tuiles côte à côte et empile les lignes sur y. La
+// rotation finale de Finalize n'entre pas en jeu ici : elle ne sert qu'à faire
+// correspondre les pixels à l'orientation de la dalle, et s'annule soit parce
+// que le canvas est déjà portrait (rotate 0), soit parce que l'appareil est posé
+// sur le côté.
 func (r *Renderer) drawColumns(img *image.Gray, cfg *config.Config, d Data, x0, x1, yTop, yBottom int) {
 	if len(cfg.Columns) == 0 {
 		return
@@ -178,7 +152,7 @@ func (r *Renderer) ErrorCanvas(cfg *config.Config, cause error, now time.Time, l
 
 	m := cfg.Screen.Margin
 	box := image.Rect(m, m, cfg.Screen.Width-m, cfg.Screen.Height-m)
-	strokeRect(img, box, grayMid, 2)
+	strokeRoundRect(img, box, grayMid, 2, tileRadius)
 
 	cx := (box.Min.X + box.Max.X) / 2
 	y := box.Min.Y + box.Dy()/3

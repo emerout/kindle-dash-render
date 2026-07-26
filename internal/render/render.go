@@ -33,7 +33,6 @@ const (
 	grayDark   uint8 = 68
 	grayMid    uint8 = 128
 	grayBorder uint8 = 170
-	grayLight  uint8 = 221
 )
 
 // Data agrège tout ce que le rendu peut afficher. Le moteur ne fait aucun appel
@@ -145,12 +144,96 @@ func strokeRect(img *image.Gray, rect image.Rectangle, g uint8, w int) {
 	fillRect(img, image.Rect(rect.Max.X-w, rect.Min.Y, rect.Max.X, rect.Max.Y), g)
 }
 
-// hLine trace une ligne horizontale.
-func hLine(img *image.Gray, x0, x1, y int, g uint8) {
-	if x1 < x0 {
-		x0, x1 = x1, x0
+// lightenRect éclaircit à g tout pixel plus sombre que g dans rect. Sert à
+// faire passer un tracé *derrière* un texte : ce qui est recouvert reste
+// visible en gris au lieu d'être effacé.
+func lightenRect(img *image.Gray, rect image.Rectangle, g uint8) {
+	rect = rect.Intersect(img.Bounds())
+	for y := rect.Min.Y; y < rect.Max.Y; y++ {
+		row := img.Pix[y*img.Stride+rect.Min.X : y*img.Stride+rect.Max.X]
+		for i, p := range row {
+			if p < g {
+				row[i] = g
+			}
+		}
 	}
-	fillRect(img, image.Rect(x0, y, x1+1, y+1), g)
+}
+
+// setPixel allume un pixel s'il tombe dans l'image.
+func setPixel(img *image.Gray, x, y int, g uint8) {
+	if (image.Point{x, y}).In(img.Bounds()) {
+		img.SetGray(x, y, color.Gray{Y: g})
+	}
+}
+
+// strokeRoundRect trace le contour d'un rectangle à coins arrondis, épaisseur w
+// vers l'intérieur. C'est la forme des cadres de tuiles.
+//
+// Le rayon est ramené à la moitié du plus petit côté : une tuile étroite (moitié
+// de colonne, ou ligne très basse) reste dessinée correctement au lieu de voir
+// ses arcs se croiser.
+func strokeRoundRect(img *image.Gray, rect image.Rectangle, g uint8, w, radius int) {
+	if w <= 0 || rect.Dx() <= 0 || rect.Dy() <= 0 {
+		return
+	}
+	if maxR := min(rect.Dx(), rect.Dy()) / 2; radius > maxR {
+		radius = maxR
+	}
+	if radius <= 0 {
+		strokeRect(img, rect, g, w)
+		return
+	}
+	// Contours concentriques : à chaque anneau vers l'intérieur, le rayon
+	// diminue d'autant, sinon l'épaisseur serait plus fine dans les coins.
+	for i := 0; i < w; i++ {
+		r := radius - i
+		if r < 0 {
+			r = 0
+		}
+		roundRectOutline(img, rect.Inset(i), g, r)
+	}
+}
+
+// roundRectOutline trace un contour arrondi d'un pixel d'épaisseur : quatre
+// segments droits amputés des coins, plus un quart de cercle par coin (tracé de
+// Bresenham, donc entièrement en entiers).
+func roundRectOutline(img *image.Gray, rect image.Rectangle, g uint8, radius int) {
+	if rect.Dx() <= 0 || rect.Dy() <= 0 {
+		return
+	}
+	// x1/y1 sont les derniers pixels *inclus* du cadre.
+	x0, y0 := rect.Min.X, rect.Min.Y
+	x1, y1 := rect.Max.X-1, rect.Max.Y-1
+
+	fillRect(img, image.Rect(x0+radius, y0, x1-radius+1, y0+1), g)
+	fillRect(img, image.Rect(x0+radius, y1, x1-radius+1, y1+1), g)
+	fillRect(img, image.Rect(x0, y0+radius, x0+1, y1-radius+1), g)
+	fillRect(img, image.Rect(x1, y0+radius, x1+1, y1-radius+1), g)
+	if radius <= 0 {
+		return
+	}
+
+	// Centres des quatre quarts de cercle.
+	cx0, cx1 := x0+radius, x1-radius
+	cy0, cy1 := y0+radius, y1-radius
+	x, y, err := radius, 0, 0
+	for x >= y {
+		setPixel(img, cx0-x, cy0-y, g) // haut-gauche
+		setPixel(img, cx0-y, cy0-x, g)
+		setPixel(img, cx1+x, cy0-y, g) // haut-droit
+		setPixel(img, cx1+y, cy0-x, g)
+		setPixel(img, cx0-x, cy1+y, g) // bas-gauche
+		setPixel(img, cx0-y, cy1+x, g)
+		setPixel(img, cx1+x, cy1+y, g) // bas-droit
+		setPixel(img, cx1+y, cy1+x, g)
+
+		y++
+		err += 1 + 2*y
+		if 2*(err-x)+1 > 0 {
+			x--
+			err += 1 - 2*x
+		}
+	}
 }
 
 // line trace un segment (Bresenham), utilisé par les sparklines.
@@ -226,11 +309,6 @@ func drawText(img *image.Gray, f font.Face, x, baseline int, s string, g uint8) 
 // drawTextTop écrit s en positionnant le haut du texte à y.
 func drawTextTop(img *image.Gray, f font.Face, x, y int, s string, g uint8) int {
 	return drawText(img, f, x, y+ascent(f), s, g)
-}
-
-// drawTextRight aligne la fin du texte sur x.
-func drawTextRight(img *image.Gray, f font.Face, x, baseline int, s string, g uint8) {
-	drawText(img, f, x-measure(f, s), baseline, s, g)
 }
 
 // drawTextCenter centre le texte sur cx.

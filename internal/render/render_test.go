@@ -21,10 +21,11 @@ import (
 // d'eux fait tomber le test de format.
 const testYAML = `
 screen: { width: 600, height: 800, rotate: 0, margin: 12, gray_levels: 16 }
-header: { title: "Maison", show_time: true, show_date: true, show_battery: true }
 columns:
   - width: 1
     rows:
+      - tiles:
+          - { type: clock,  show_date: true, show_battery: true }
       - tiles:
           - { type: state,  entity: sensor.salon_temperature, name: Température, unit: "°C", decimals: 1 }
       - tiles:
