@@ -31,11 +31,7 @@ func clampSize(v, lo, hi float64) float64 {
 // descendre sous min. Les tailles de ce paquet sont déduites de la hauteur de la
 // tuile ; dans une tuile étroite (demi-largeur de colonne) elles déborderaient.
 func (r *Renderer) fitFace(kind, s string, maxW int, size, min float64) font.Face {
-	f := r.face(kind, size)
-	for size > min && measure(f, s) > maxW {
-		size--
-		f = r.face(kind, size)
-	}
+	f, _ := r.fitSize(kind, s, maxW, size, min)
 	return f
 }
 
@@ -327,102 +323,182 @@ func weatherIcon(cond string) string {
 }
 
 // drawWeatherTile : condition et température courantes à gauche, prévisions en
-// colonnes à droite.
+// colonnes à droite. Contrairement aux autres tuiles, les tailles ne se
+// déduisent pas de la seule hauteur : le bloc courant et chaque échéance sont
+// des piles verticales (icône au-dessus du texte) tenant chacune dans une
+// colonne, donc la largeur disponible est une contrainte aussi forte que la
+// hauteur et les deux doivent être exploitées.
 func (r *Renderer) drawWeatherTile(img *image.Gray, inner image.Rectangle, t config.Tile, d Data) {
 	st, name, _, _, ok := resolve(t, d)
 	top := r.tileHeader(img, inner, name, "", grayMid)
+	band := image.Rect(inner.Min.X, top, inner.Max.X, inner.Max.Y)
+	if band.Dy() <= 0 || band.Dx() <= 0 {
+		return
+	}
+	h := float64(band.Dy())
 
 	cond := ""
 	if ok {
 		cond = st.State
 	}
-
-	// Bloc courant : icône + température, centrés verticalement sous l'en-tête.
-	iconSize := clampSize(float64(inner.Dy())*0.42, 20, 40)
-	tempSize := clampSize(float64(inner.Dy())*0.34, 16, 30)
-	iconFace := r.face("icon", iconSize)
-	tempFace := r.face("bold", tempSize)
-	baseline := centerBaseline(iconFace, top, inner.Max.Y)
-
-	x := inner.Min.X
-	if gl, okIcon := iconRune(weatherIcon(cond)); okIcon {
-		s := string(gl)
-		drawText(img, iconFace, x, baseline, s, black)
-		x += measure(iconFace, s) + 6
-	}
+	// Entité absente ou sans température : la tuile reste dessinée avec un tiret,
+	// comme les autres types.
+	cur := "—"
 	if temp, okTemp := st.AttrFloat("temperature"); okTemp {
-		s := fmt.Sprintf("%.0f°", temp)
-		drawText(img, tempFace, x, baseline, s, black)
-		x += measure(tempFace, s)
+		cur = fmt.Sprintf("%.0f°", temp)
 	}
 
-	// Prévisions : une colonne par échéance, sur la moitié droite.
 	fc := d.Forecasts[t.Entity]
-	if len(fc) == 0 {
-		return
+	n := min(t.Forecast, len(fc))
+	if n < 0 {
+		n = 0
 	}
-	n := t.Forecast
-	if n > len(fc) {
-		n = len(fc)
-	}
-	if n <= 0 {
-		return
-	}
-	colW := inner.Dx() / 2 / n
-	if colW < 24 {
-		return
-	}
-	baseX := inner.Max.X - n*colW
-	// Dans une tuile étroite, le bloc courant (icône + température) mange déjà
-	// la place des prévisions : mieux vaut ne pas les dessiner que les empiler
-	// par-dessus.
-	if baseX < x+6 {
-		return
-	}
+	labels, days, widestTemp, widestDay, widestIcon := r.forecastLabels(fc[:max(n, 0)])
 
-	// Les échéances sont secondaires : leurs tailles se déduisent de celles du
-	// bloc courant *après* clamp, et non de la hauteur de la tuile. Deux jeux de
-	// clamps indépendants finiraient par se rejoindre sur leurs bornes dans une
-	// tuile courte, et les jours suivants s'afficheraient aussi gros que le jour
-	// courant.
-	labels := make([]string, n)
-	for i := 0; i < n; i++ {
-		labels[i] = fmt.Sprintf("%.0f°", fc[i].Temperature)
-		if fc[i].TempLow != nil {
-			labels[i] = fmt.Sprintf("%.0f/%.0f°", *fc[i].TempLow, fc[i].Temperature)
+	// Découpage horizontal. Le bloc courant pèse deux colonnes : il reste
+	// dominant sans laisser de bande vide quel que soit le nombre d'échéances.
+	// Une colonne trop étroite pour porter sa température à une taille lisible
+	// n'est pas dessinée : on retire les échéances une à une plutôt que de les
+	// abandonner toutes, ce qui garde un jour ou deux dans une tuile étroite.
+	minColW := measure(r.face("bold", fcMinSize), widestTemp) + 6
+	curW, colW := band.Dx(), 0
+	for n > 0 {
+		colW = band.Dx() / (n + 2)
+		if colW >= minColW {
+			curW = band.Dx() - n*colW
+			break
 		}
-	}
-	widest := labels[0]
-	for _, s := range labels[1:] {
-		if len(s) > len(widest) {
-			widest = s
-		}
+		n--
+		colW = 0
 	}
 
-	dayFace := r.face("regular", clampSize(tempSize*0.40, 8, 13))
-	fcIconFace := r.face("icon", clampSize(iconSize*0.50, 10, 20))
-	// Une seule taille pour toute la ligne de températures, calée sur le libellé
-	// le plus large : des colonnes à des tailles différentes se verraient.
-	fcTempFace := r.fitFace("bold", widest, colW-4, clampSize(tempSize*0.55, 9, 17), 8)
-
-	total := lineHeight(dayFace) + 1 + lineHeight(fcIconFace) + lineHeight(fcTempFace)
-	y0 := top + (inner.Max.Y-top-total)/2
-	if y0 < top {
-		y0 = top
+	// Bloc courant : icône puis température, empilées et centrées dans curW. Les
+	// tailles partent de la hauteur puis sont ramenées à la largeur par fitSize,
+	// qui mesure le glyphe réel plutôt qu'une largeur supposée.
+	curIcon := iconString(weatherIcon(cond))
+	curIconFace, curIconSize := r.fitSize("icon", curIcon, curW-max(6, curW/10), h*0.42, 14)
+	curTempFace, curTempSize := r.fitSize("bold", cur, curW-max(6, curW/10), h*0.30, 12)
+	drawStack(img, image.Rect(band.Min.X, band.Min.Y, band.Min.X+curW, band.Max.Y),
+		[]stackLine{
+			{face: curIconFace, s: curIcon, shade: black},
+			{face: curTempFace, s: cur, shade: black},
+		})
+	if n == 0 {
+		return
 	}
 
+	// Prévisions : une colonne par échéance. Une seule taille par ligne, calée
+	// sur l'élément le plus large — des colonnes de tailles différentes se
+	// verraient. Ces tailles sont bornées par celles du bloc courant pour que la
+	// hiérarchie tienne à toute dimension de tuile : deux jeux de bornes
+	// indépendants se rejoignent dans une tuile courte, et les jours suivants
+	// s'affichent alors aussi gros que le jour courant.
+	//
+	// La gouttière est proportionnelle, sans quoi deux abréviations de jour se
+	// touchent dès que les polices grandissent.
+	gut := max(6, colW/6)
+	fcTempFace, fcTempSize := r.fitSize("bold", widestTemp, colW-gut, min(h*0.20, curTempSize*0.62), fcMinSize)
+	fcIconFace, _ := r.fitSize("icon", widestIcon, colW-gut, min(h*0.30, curIconSize*0.62), 9)
+	// Le jour n'est qu'une étiquette : il reste sous la température de sa colonne.
+	dayFace, _ := r.fitSize("regular", widestDay, colW-gut, min(h*0.14, fcTempSize*0.85), 8)
+
+	baseX := band.Max.X - n*colW
 	for i := 0; i < n; i++ {
 		e := fc[i]
-		cx := baseX + i*colW + colW/2
-		y := y0
-		drawTextCenter(img, dayFace, cx, y+ascent(dayFace), frDayAbbr[int(e.DateTime.Weekday())], grayDark)
-		y += lineHeight(dayFace) + 1
-		if gl, okIcon := iconRune(weatherIcon(e.Condition)); okIcon {
-			drawTextCenter(img, fcIconFace, cx, y+ascent(fcIconFace), string(gl), black)
-		}
-		y += lineHeight(fcIconFace)
-		drawTextCenter(img, fcTempFace, cx, y+ascent(fcTempFace), labels[i], black)
+		col := image.Rect(baseX+i*colW, band.Min.Y, baseX+(i+1)*colW, band.Max.Y)
+		drawStack(img, col, []stackLine{
+			{face: dayFace, s: days[i], shade: grayDark},
+			{face: fcIconFace, s: iconString(weatherIcon(e.Condition)), shade: black},
+			{face: fcTempFace, s: labels[i], shade: black},
+		})
 	}
+}
+
+// fcMinSize est la taille en dessous de laquelle une température de prévision
+// n'est plus lisible sur la dalle. Elle sert deux fois : de plancher au
+// dimensionnement, et de critère pour décider combien d'échéances tiennent dans
+// la largeur disponible.
+const fcMinSize = 10
+
+// forecastLabels prépare les textes d'une ligne de prévisions et, pour chaque
+// ligne de la pile, l'élément le plus large — c'est lui qui fixe la taille
+// commune à toutes les colonnes.
+func (r *Renderer) forecastLabels(fc []hass.ForecastEntry) (labels, days []string, widestTemp, widestDay, widestIcon string) {
+	labels = make([]string, len(fc))
+	days = make([]string, len(fc))
+	ref := r.face("icon", 20)
+	refTxt := r.face("bold", 20)
+	for i, e := range fc {
+		labels[i] = fmt.Sprintf("%.0f°", e.Temperature)
+		if e.TempLow != nil {
+			labels[i] = fmt.Sprintf("%.0f/%.0f°", *e.TempLow, e.Temperature)
+		}
+		days[i] = frDayAbbr[int(e.DateTime.Weekday())]
+		if measure(refTxt, labels[i]) > measure(refTxt, widestTemp) {
+			widestTemp = labels[i]
+		}
+		if measure(refTxt, days[i]) > measure(refTxt, widestDay) {
+			widestDay = days[i]
+		}
+		if s := iconString(weatherIcon(e.Condition)); measure(ref, s) > measure(ref, widestIcon) {
+			widestIcon = s
+		}
+	}
+	return
+}
+
+// stackLine est une ligne d'une pile verticale centrée (cf. drawStack).
+type stackLine struct {
+	face  font.Face
+	s     string
+	shade uint8
+}
+
+// drawStack empile des lignes centrées dans box, le tout centré verticalement.
+// Les lignes vides sont ignorées, ce qui évite de réserver la place d'une
+// température ou d'une icône absente.
+func drawStack(img *image.Gray, box image.Rectangle, lines []stackLine) {
+	total := 0
+	for _, l := range lines {
+		if l.s != "" {
+			total += lineHeight(l.face)
+		}
+	}
+	y := box.Min.Y + (box.Dy()-total)/2
+	if y < box.Min.Y {
+		y = box.Min.Y
+	}
+	cx := (box.Min.X + box.Max.X) / 2
+	for _, l := range lines {
+		if l.s == "" {
+			continue
+		}
+		drawTextCenter(img, l.face, cx, y+ascent(l.face), l.s, l.shade)
+		y += lineHeight(l.face)
+	}
+}
+
+// iconString rend le glyphe MDI d'une icône, ou "" si elle est inconnue.
+func iconString(name string) string {
+	if gl, ok := iconRune(name); ok {
+		return string(gl)
+	}
+	return ""
+}
+
+// fitSize est fitFace qui rend aussi la taille retenue, pour en déduire d'autres
+// tailles (la tuile météo cale ses prévisions sur le bloc courant réellement
+// dessiné, et non sur la hauteur brute de la tuile).
+func (r *Renderer) fitSize(kind, s string, maxW int, size, minSize float64) (font.Face, float64) {
+	if size < minSize {
+		size = minSize
+	}
+	f := r.face(kind, size)
+	for size > minSize && measure(f, s) > maxW {
+		size--
+		f = r.face(kind, size)
+	}
+	return f, size
 }
 
 // drawTextTile : libellé statique, utile pour un titre ou une note.

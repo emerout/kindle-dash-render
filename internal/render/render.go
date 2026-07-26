@@ -30,7 +30,7 @@ import (
 const (
 	white      uint8 = 255
 	black      uint8 = 0
-	grayDark   uint8 = 24
+	grayDark   uint8 = 8
 	grayMid    uint8 = 128
 	grayBorder uint8 = 170
 )
