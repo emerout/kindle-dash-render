@@ -7,11 +7,12 @@
 #   HA_URL=... HA_TOKEN=... kindle-dash-render -list-entities
 
 screen:
-  # On dessine en paysage puis on tourne de 90° : la dalle du Kindle est en
-  # portrait 600x800, mais l'appareil est posé sur le côté.
-  width: 800
-  height: 600
-  rotate: 90
+  # Dashboard en portrait : on dessine directement à l'orientation de la dalle
+  # (600x800) et aucune rotation n'est nécessaire. Pour un dashboard paysage
+  # avec l'appareil posé sur le côté : width 800, height 600, rotate 90.
+  width: 600
+  height: 800
+  rotate: 0
   margin: 12
   # Dalle e-ink 4 bits : au-delà de 16 niveaux le contrôleur trame de toute façon.
   gray_levels: 16

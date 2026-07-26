@@ -326,7 +326,7 @@ func Clone(src *image.Gray) *image.Gray {
 // Le résultat est un PNG grayscale 8 bits sans alpha, prêt pour `eips -g`.
 func Finalize(img *image.Gray, cfg *config.Config) ([]byte, error) {
 	quantize(img, cfg.Screen.GrayLevels)
-	out := rotate(img, cfg.Screen.Rotate)
+	out := rotate(img, cfg.Screen.RotateDeg())
 	var buf bytes.Buffer
 	enc := png.Encoder{CompressionLevel: png.BestCompression}
 	if err := enc.Encode(&buf, out); err != nil {

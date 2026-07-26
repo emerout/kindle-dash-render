@@ -27,7 +27,9 @@ aucune conversion RGBA → gris susceptible de réintroduire de la transparence.
 La chaîne de post-traitement est, dans l'ordre :
 
 1. **quantification** sur 16 niveaux (la dalle e-ink est en 4 bits) ;
-2. **rotation** de 90° : on dessine en paysage 800x600, la dalle est en portrait 600x800 ;
+2. **rotation** optionnelle (`screen.rotate`), pour faire correspondre le canvas à l'orientation
+   de la dalle : `0` quand on dessine déjà en portrait 600x800, `90` quand on dessine en paysage
+   800x600 et que l'appareil est posé sur le côté ;
 3. **encodage** PNG.
 
 ## Utilisation
@@ -73,7 +75,7 @@ cluster il provient d'un ConfigMap monté sur `/config` et **relu à chaud** qua
 modifier le dashboard ne demande aucun redémarrage de pod.
 
 ```yaml
-screen:  { width: 800, height: 600, rotate: 90, margin: 12, gray_levels: 16 }
+screen:  { width: 600, height: 800, rotate: 0, margin: 12, gray_levels: 16 }
 header:  { title: "Maison", show_time: true, show_date: true, show_battery: true }
 columns:
   - width: 1
@@ -89,11 +91,15 @@ Types de tuiles : `state`, `binary`, `weather`, `sparkline`, `text`, `clock`. Le
 `mdi:*` déclarées par les entités Home Assistant sont rendues depuis la police Material Design
 Icons embarquée (7448 glyphes).
 
-Le layout est toujours **2 colonnes**, dont la largeur (`width`) est un poids relatif (comme un
-flex-grow) : inutile de calculer des pixels, les colonnes se partagent la largeur au prorata de
-ce poids. Dans chaque colonne, chaque ligne (`rows`) contient soit **1 tuile** (pleine largeur de
-colonne), soit **2 tuiles** (côte à côte, demi-largeur chacune) ; les lignes se répartissent
-automatiquement la hauteur disponible, indépendamment de l'autre colonne.
+Le layout est toujours **2 colonnes**, la première à gauche, dont la largeur (`width`) est un
+poids relatif (comme un flex-grow) : inutile de calculer des pixels, les colonnes se partagent la
+largeur au prorata de ce poids. Dans chaque colonne, chaque ligne (`rows`) contient soit
+**1 tuile** (pleine largeur de colonne), soit **2 tuiles** (côte à côte, demi-largeur chacune) ;
+les lignes se répartissent automatiquement la hauteur disponible, indépendamment de l'autre
+colonne.
+
+L'exemple est en **portrait** (600x800, `rotate: 0`). Pour un dashboard paysage avec l'appareil
+posé sur le côté : `width: 800, height: 600, rotate: 90`.
 
 ## Mode dégradé
 

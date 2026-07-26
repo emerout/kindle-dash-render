@@ -31,12 +31,23 @@ type Screen struct {
 	Width  int `yaml:"width"`
 	Height int `yaml:"height"`
 	// Rotation appliquée à la fin, en degrés horaires : 0, 90, 180 ou 270.
-	// 90 transforme 800x600 -> 600x800.
-	Rotate int `yaml:"rotate"`
-	Margin int `yaml:"margin"`
+	// 90 transforme 800x600 -> 600x800. Pointeur pour distinguer « non
+	// renseigné » (=> 90, le défaut historique) de « 0 » explicite, qui est une
+	// valeur utile : un canvas déjà portrait (600x800) ne doit pas être tourné.
+	Rotate *int `yaml:"rotate"`
+	Margin int  `yaml:"margin"`
 	// Nombre de niveaux de gris conservés. La dalle e-ink du Kindle est en
 	// 4 bits : quantifier à 16 évite le tramage parasite au rendu.
 	GrayLevels int `yaml:"gray_levels"`
+}
+
+// RotateDeg renvoie la rotation à appliquer, 90 par défaut si `rotate` est
+// absent du YAML.
+func (s Screen) RotateDeg() int {
+	if s.Rotate == nil {
+		return 90
+	}
+	return *s.Rotate
 }
 
 // Header décrit le bandeau supérieur.
@@ -118,9 +129,6 @@ func (c *Config) applyDefaults() {
 	if c.Screen.Height == 0 {
 		c.Screen.Height = 600
 	}
-	if c.Screen.Rotate == 0 {
-		c.Screen.Rotate = 90
-	}
 	if c.Screen.Margin == 0 {
 		c.Screen.Margin = 12
 	}
@@ -166,10 +174,10 @@ func (c *Config) Validate() error {
 	if c.Screen.Width < 100 || c.Screen.Height < 100 {
 		return fmt.Errorf("screen: dimensions trop petites (%dx%d)", c.Screen.Width, c.Screen.Height)
 	}
-	switch c.Screen.Rotate {
+	switch c.Screen.RotateDeg() {
 	case 0, 90, 180, 270:
 	default:
-		return fmt.Errorf("screen.rotate: %d non supporté (0, 90, 180 ou 270)", c.Screen.Rotate)
+		return fmt.Errorf("screen.rotate: %d non supporté (0, 90, 180 ou 270)", c.Screen.RotateDeg())
 	}
 	if c.Screen.GrayLevels < 2 || c.Screen.GrayLevels > 256 {
 		return fmt.Errorf("screen.gray_levels: %d hors bornes (2..256)", c.Screen.GrayLevels)

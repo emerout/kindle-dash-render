@@ -27,6 +27,18 @@ func clampSize(v, lo, hi float64) float64 {
 	return v
 }
 
+// fitFace réduit la taille de police jusqu'à ce que s tienne dans maxW, sans
+// descendre sous min. Les tailles de ce paquet sont déduites de la hauteur de la
+// tuile ; dans une tuile étroite (demi-largeur de colonne) elles déborderaient.
+func (r *Renderer) fitFace(kind, s string, maxW int, size, min float64) font.Face {
+	f := r.face(kind, size)
+	for size > min && measure(f, s) > maxW {
+		size--
+		f = r.face(kind, size)
+	}
+	return f
+}
+
 // drawTile trace le cadre puis délègue au dessin propre au type de tuile.
 // Appelé avec le mutex du Renderer déjà pris.
 func (r *Renderer) drawTile(img *image.Gray, box image.Rectangle, t config.Tile, d Data) {
@@ -337,7 +349,9 @@ func (r *Renderer) drawWeatherTile(img *image.Gray, inner image.Rectangle, t con
 	}
 	tempFace := r.face("bold", clampSize(float64(inner.Dy())*0.34, 16, 30))
 	if temp, okTemp := st.AttrFloat("temperature"); okTemp {
-		drawText(img, tempFace, x, top+ascent(iconFace), fmt.Sprintf("%.0f°", temp), black)
+		s := fmt.Sprintf("%.0f°", temp)
+		drawText(img, tempFace, x, top+ascent(iconFace), s, black)
+		x += measure(tempFace, s)
 	}
 
 	// Prévisions : une colonne par échéance, sur la moitié droite.
@@ -357,6 +371,12 @@ func (r *Renderer) drawWeatherTile(img *image.Gray, inner image.Rectangle, t con
 		return
 	}
 	baseX := inner.Max.X - n*colW
+	// Dans une tuile étroite, le bloc courant (icône + température) mange déjà
+	// la place des prévisions : mieux vaut ne pas les dessiner que les empiler
+	// par-dessus.
+	if baseX < x+6 {
+		return
+	}
 	dayFace := r.face("regular", 10)
 	fcIconFace := r.face("icon", clampSize(float64(inner.Dy())*0.22, 12, 18))
 	fcTempFace := r.face("bold", 11)
@@ -385,7 +405,7 @@ func (r *Renderer) drawTextTile(img *image.Gray, inner image.Rectangle, t config
 	if s == "" {
 		s = t.Name
 	}
-	f := r.face("bold", clampSize(float64(inner.Dy())*0.34, 13, 26))
+	f := r.fitFace("bold", s, inner.Dx(), clampSize(float64(inner.Dy())*0.34, 13, 26), 11)
 	cx := (inner.Min.X + inner.Max.X) / 2
 	cy := (inner.Min.Y+inner.Max.Y)/2 + ascent(f)/2
 	drawTextCenter(img, f, cx, cy, truncate(f, s, inner.Dx()), black)
@@ -393,8 +413,9 @@ func (r *Renderer) drawTextTile(img *image.Gray, inner image.Rectangle, t config
 
 // drawClockTile : heure courante en grand.
 func (r *Renderer) drawClockTile(img *image.Gray, inner image.Rectangle, t config.Tile, d Data) {
-	f := r.face("bold", clampSize(float64(inner.Dy())*0.55, 18, 48))
+	s := d.Now.Format(t.Format)
+	f := r.fitFace("bold", s, inner.Dx(), clampSize(float64(inner.Dy())*0.55, 18, 48), 12)
 	cx := (inner.Min.X + inner.Max.X) / 2
 	cy := (inner.Min.Y+inner.Max.Y)/2 + ascent(f)/2
-	drawTextCenter(img, f, cx, cy, d.Now.Format(t.Format), black)
+	drawTextCenter(img, f, cx, cy, s, black)
 }

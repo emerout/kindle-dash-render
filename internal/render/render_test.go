@@ -20,7 +20,7 @@ import (
 // Le YAML exerce tous les types de tuiles d'un coup : une régression sur l'un
 // d'eux fait tomber le test de format.
 const testYAML = `
-screen: { width: 800, height: 600, rotate: 90, margin: 12, gray_levels: 16 }
+screen: { width: 600, height: 800, rotate: 0, margin: 12, gray_levels: 16 }
 header: { title: "Maison", show_time: true, show_date: true, show_battery: true }
 columns:
   - width: 1
@@ -163,7 +163,7 @@ func TestPNGFormat(t *testing.T) {
 	if h.ilace != 0 {
 		t.Errorf("interlace = %d, attendu 0 (non entrelacé)", h.ilace)
 	}
-	// 800x600 tourné de 90° => 600x800, l'orientation native de la dalle.
+	// Canvas déjà portrait (rotate 0) : 600x800, l'orientation native de la dalle.
 	if h.width != 600 || h.height != 800 {
 		t.Errorf("dimensions = %dx%d, attendu 600x800", h.width, h.height)
 	}

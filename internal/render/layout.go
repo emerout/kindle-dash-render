@@ -12,10 +12,10 @@ import (
 const (
 	headerHeight   = 60
 	columnGap      = 10
-	slotGap        = 6
+	rowGap         = 6
 	pairGap        = 8
 	minColumnWidth = 46
-	minSlotHeight  = 46
+	minRowHeight   = 46
 	tilePad        = 8
 	separatorAfter = 8
 )
@@ -85,21 +85,15 @@ func (r *Renderer) drawHeader(img *image.Gray, cfg *config.Config, d Data, x0, x
 	return sep + separatorAfter
 }
 
-// drawColumns dessine les 2 colonnes du layout portrait.
+// drawColumns juxtaposte les colonnes horizontalement sur x0..x1, au prorata de
+// leur poids. La colonne déclarée en premier dans le YAML est la plus à gauche.
 //
-// Repère important (cf. rotate() dans render.go, confirmé par TestRotate) : le
-// canvas est composé ici en paysage puis pivoté de 90° pour obtenir l'image
-// finale portrait. Cette rotation échange les axes et en inverse un :
-//   - l'axe Height du canvas (yTop..yBottom, utilisé ici pour juxtaposer les
-//     colonnes) devient l'axe LARGEUR de l'image finale, INVERSÉ : un y grand
-//     ici finit près du bord GAUCHE final, un y petit près du bord droit.
-//   - l'axe Width du canvas (x0..x1, utilisé ici pour empiler les tuiles dans
-//     une colonne) devient l'axe HAUTEUR de l'image finale, dans le même sens.
-//
-// D'où le choix, contre-intuitif à la lecture, de positionner la colonne 0 (la
-// première du YAML) sur la tranche de y la PLUS GRANDE (la plus proche de
-// yBottom) : c'est ce qui la fait apparaître à gauche, comme on l'attend d'une
-// colonne déclarée en premier.
+// Le repère est celui du canvas, qui est aussi celui de lecture : x va de la
+// gauche vers la droite, y du haut vers le bas — comme le montre drawHeader, qui
+// écrit le titre en x0 et l'heure alignée à droite sur x1. La rotation finale de
+// Finalize n'entre pas en jeu ici : elle ne sert qu'à faire correspondre les
+// pixels à l'orientation de la dalle, et s'annule soit parce que le canvas est
+// déjà portrait (rotate 0), soit parce que l'appareil est posé sur le côté.
 func (r *Renderer) drawColumns(img *image.Gray, cfg *config.Config, d Data, x0, x1, yTop, yBottom int) {
 	if len(cfg.Columns) == 0 {
 		return
@@ -113,53 +107,54 @@ func (r *Renderer) drawColumns(img *image.Gray, cfg *config.Config, d Data, x0, 
 		totalWeight = float64(len(cfg.Columns))
 	}
 
-	avail := yBottom - yTop - (len(cfg.Columns)-1)*columnGap
-	yCursor := yBottom
-	for _, c := range cfg.Columns {
-		thickness := int(float64(avail) * c.Width / totalWeight)
-		if thickness < minColumnWidth {
-			thickness = minColumnWidth
+	avail := x1 - x0 - (len(cfg.Columns)-1)*columnGap
+	x := x0
+	for i, c := range cfg.Columns {
+		w := int(float64(avail) * c.Width / totalWeight)
+		if i == len(cfg.Columns)-1 {
+			// La dernière colonne absorbe le reste de la division entière, pour
+			// que le bord droit tombe pile sur x1.
+			w = x1 - x
 		}
-		yHi := yCursor
-		yLo := yHi - thickness
-		r.drawColumn(img, c, d, x0, x1, yLo, yHi)
-		yCursor = yLo - columnGap
+		if w < minColumnWidth {
+			w = minColumnWidth
+		}
+		r.drawColumn(img, c, d, x, x+w, yTop, yBottom)
+		x += w + columnGap
 	}
 }
 
-// drawColumn empile les lignes d'une colonne le long de l'axe x0..x1 (qui
-// deviendra l'axe vertical de l'image finale une fois pivoté). Chaque colonne
-// répartit cet axe indépendamment des autres, pour toujours remplir la page
-// quel que soit son propre nombre de lignes.
-func (r *Renderer) drawColumn(img *image.Gray, c config.Column, d Data, x0, x1, yLo, yHi int) {
+// drawColumn empile les lignes d'une colonne de haut en bas. Chaque colonne
+// répartit la hauteur disponible entre ses propres lignes, indépendamment de
+// l'autre colonne : ajouter une tuile ne demande jamais de calculer des pixels.
+//
+// Une ligne à 1 tuile occupe toute la largeur de la colonne ; une ligne à
+// 2 tuiles les place côte à côte, à demi-largeur chacune.
+func (r *Renderer) drawColumn(img *image.Gray, c config.Column, d Data, x0, x1, yTop, yBottom int) {
 	if len(c.Rows) == 0 {
 		return
 	}
 
-	avail := x1 - x0 - (len(c.Rows)-1)*slotGap
-	slotH := avail / len(c.Rows)
-	if slotH < minSlotHeight {
-		slotH = minSlotHeight
+	avail := yBottom - yTop - (len(c.Rows)-1)*rowGap
+	rowH := avail / len(c.Rows)
+	if rowH < minRowHeight {
+		rowH = minRowHeight
 	}
 
-	thickness := yHi - yLo
-	xCursor := x0
+	y := yTop
 	for _, row := range c.Rows {
-		box := image.Rect(xCursor, yLo, xCursor+slotH, yHi)
-		if box.Max.X > x1 {
+		if y+rowH > yBottom {
 			break // débordement : on tronque plutôt que de dessiner hors page
 		}
 		switch len(row.Tiles) {
 		case 1:
-			r.drawTile(img, box, row.Tiles[0], d)
+			r.drawTile(img, image.Rect(x0, y, x1, y+rowH), row.Tiles[0], d)
 		case 2:
-			half := (thickness - pairGap) / 2
-			box1 := image.Rect(xCursor, yLo, xCursor+slotH, yLo+half)
-			box2 := image.Rect(xCursor, yHi-half, xCursor+slotH, yHi)
-			r.drawTile(img, box1, row.Tiles[0], d)
-			r.drawTile(img, box2, row.Tiles[1], d)
+			half := (x1 - x0 - pairGap) / 2
+			r.drawTile(img, image.Rect(x0, y, x0+half, y+rowH), row.Tiles[0], d)
+			r.drawTile(img, image.Rect(x1-half, y, x1, y+rowH), row.Tiles[1], d)
 		}
-		xCursor += slotH + slotGap
+		y += rowH + rowGap
 	}
 }
 
