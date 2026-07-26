@@ -75,21 +75,25 @@ modifier le dashboard ne demande aucun redémarrage de pod.
 ```yaml
 screen:  { width: 800, height: 600, rotate: 90, margin: 12, gray_levels: 16 }
 header:  { title: "Maison", show_time: true, show_date: true, show_battery: true }
-sections:
-  - title: Salon
-    columns: 3
-    tiles:
-      - { type: state,     entity: sensor.salon_temperature, name: Temp, unit: "°C", decimals: 1 }
-      - { type: binary,    entity: light.salon_plafond, name: Plafond }
-      - { type: sparkline, entity: sensor.salon_temperature, hours: 24 }
+columns:
+  - width: 1
+    rows:
+      - tiles: [ { type: state, entity: sensor.salon_temperature, name: Temp, unit: "°C", decimals: 1 } ]
+      - tiles: [ { type: binary, entity: light.salon_plafond, name: Plafond }, { type: sparkline, entity: sensor.salon_temperature, hours: 24 } ]
+  - width: 1
+    rows:
+      - tiles: [ { type: text, text: "Salut Kindle" } ]
 ```
 
 Types de tuiles : `state`, `binary`, `weather`, `sparkline`, `text`, `clock`. Les icônes
 `mdi:*` déclarées par les entités Home Assistant sont rendues depuis la police Material Design
 Icons embarquée (7448 glyphes).
 
-Les sections se répartissent automatiquement la hauteur disponible : inutile de calculer des
-pixels, on ajoute des tuiles et la grille s'ajuste.
+Le layout est toujours **2 colonnes**, dont la largeur (`width`) est un poids relatif (comme un
+flex-grow) : inutile de calculer des pixels, les colonnes se partagent la largeur au prorata de
+ce poids. Dans chaque colonne, chaque ligne (`rows`) contient soit **1 tuile** (pleine largeur de
+colonne), soit **2 tuiles** (côte à côte, demi-largeur chacune) ; les lignes se répartissent
+automatiquement la hauteur disponible, indépendamment de l'autre colonne.
 
 ## Mode dégradé
 

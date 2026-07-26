@@ -21,12 +21,16 @@ import (
 const testYAML = `
 screen: { width: 800, height: 600, rotate: 90, margin: 12, gray_levels: 16 }
 header: { title: "Maison", show_time: true, show_battery: true }
-sections:
-  - title: Salon
-    columns: 2
-    tiles:
-      - { type: state,  entity: sensor.temp, name: Temp, unit: "°C", decimals: 1 }
-      - { type: binary, entity: light.salon, name: Lampe }
+columns:
+  - width: 1
+    rows:
+      - tiles:
+          - { type: state,  entity: sensor.temp, name: Temp, unit: "°C", decimals: 1 }
+          - { type: binary, entity: light.salon, name: Lampe }
+  - width: 1
+    rows:
+      - tiles:
+          - { type: clock }
 `
 
 // fakeHA simule Home Assistant et peut être basculé en panne à la demande.
@@ -209,7 +213,7 @@ func TestInvalidConfigKeepsPrevious(t *testing.T) {
 		t.Fatalf("rendu initial: code = %d", res.StatusCode)
 	}
 
-	if err := os.WriteFile(path, []byte("sections: [ this is not valid ]"), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte("columns: [ this is not valid ]"), 0o600); err != nil {
 		t.Fatalf("réécriture config: %v", err)
 	}
 	future := time.Now().Add(2 * time.Second)

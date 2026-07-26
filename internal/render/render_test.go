@@ -22,23 +22,23 @@ import (
 const testYAML = `
 screen: { width: 800, height: 600, rotate: 90, margin: 12, gray_levels: 16 }
 header: { title: "Maison", show_time: true, show_date: true, show_battery: true }
-sections:
-  - title: Salon
-    columns: 3
-    tiles:
-      - { type: state,  entity: sensor.salon_temperature, name: Température, unit: "°C", decimals: 1 }
-      - { type: binary, entity: light.salon_plafond, name: Plafond }
-      - { type: clock }
-  - title: Énergie
-    columns: 2
-    tiles:
-      - { type: state,     entity: sensor.puissance, name: Conso, unit: W, decimals: 0 }
-      - { type: sparkline, entity: sensor.puissance, name: 24 h, hours: 24, decimals: 0 }
-  - title: Extérieur
-    columns: 2
-    tiles:
-      - { type: weather, entity: weather.maison, forecast: 3 }
-      - { type: text,    text: "Salut Kindle" }
+columns:
+  - width: 1
+    rows:
+      - tiles:
+          - { type: state,  entity: sensor.salon_temperature, name: Température, unit: "°C", decimals: 1 }
+      - tiles:
+          - { type: binary, entity: light.salon_plafond, name: Plafond }
+          - { type: clock }
+  - width: 1.5
+    rows:
+      - tiles:
+          - { type: state,     entity: sensor.puissance, name: Conso, unit: W, decimals: 0 }
+      - tiles:
+          - { type: sparkline, entity: sensor.puissance, name: 24 h, hours: 24, decimals: 0 }
+      - tiles:
+          - { type: weather, entity: weather.maison, forecast: 3 }
+          - { type: text,    text: "Salut Kindle" }
 `
 
 func loadTestConfig(t *testing.T) *config.Config {

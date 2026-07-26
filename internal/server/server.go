@@ -121,13 +121,15 @@ func Fetch(ctx context.Context, c *hass.Client, cfg *config.Config, log *slog.Lo
 	// valeur distincte de `hours`.
 	byHours := map[int][]string{}
 	var weather []string
-	for _, sec := range cfg.Sections {
-		for _, t := range sec.Tiles {
-			switch t.Type {
-			case config.TileSparkline:
-				byHours[t.Hours] = append(byHours[t.Hours], t.Entity)
-			case config.TileWeather:
-				weather = append(weather, t.Entity)
+	for _, col := range cfg.Columns {
+		for _, row := range col.Rows {
+			for _, t := range row.Tiles {
+				switch t.Type {
+				case config.TileSparkline:
+					byHours[t.Hours] = append(byHours[t.Hours], t.Entity)
+				case config.TileWeather:
+					weather = append(weather, t.Entity)
+				}
 			}
 		}
 	}

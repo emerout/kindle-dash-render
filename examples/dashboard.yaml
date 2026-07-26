@@ -23,47 +23,49 @@ header:
   # Alimenté par ?battery=NN que le Kindle ajoute à sa requête.
   show_battery: true
 
-sections:
-  - title: Salon
-    columns: 3
-    tiles:
-      - type: state
-        entity: sensor.salon_temperature
-        name: Température
-        unit: "°C"
-        decimals: 1
-      - type: state
-        entity: sensor.salon_humidite
-        name: Humidité
-        unit: "%"
-        decimals: 0
-      - type: binary
-        entity: light.salon_plafond
-        name: Plafond
+# 2 colonnes de largeur configurable (poids relatif, comme un flex-grow).
+# Chaque ligne d'une colonne contient soit 1 tuile (pleine largeur de colonne),
+# soit 2 tuiles (côte à côte, demi-largeur chacune).
+columns:
+  - width: 1
+    rows:
+      - tiles:
+          - type: state
+            entity: sensor.salon_temperature
+            name: Température
+            unit: "°C"
+            decimals: 1
+      - tiles:
+          - type: state
+            entity: sensor.salon_humidite
+            name: Humidité
+            unit: "%"
+            decimals: 0
+          - type: binary
+            entity: light.salon_plafond
+            name: Plafond
+      - tiles:
+          - type: state
+            entity: sensor.teleinfo_puissance
+            name: Consommation
+            unit: W
+            decimals: 0
+          - type: sparkline
+            entity: sensor.teleinfo_puissance
+            name: Sur 24 h
+            hours: 24
+            decimals: 0
 
-  - title: Énergie
-    columns: 2
-    tiles:
-      - type: state
-        entity: sensor.teleinfo_puissance
-        name: Consommation
-        unit: W
-        decimals: 0
-      - type: sparkline
-        entity: sensor.teleinfo_puissance
-        name: Sur 24 h
-        hours: 24
-        decimals: 0
-
-  - title: Extérieur
-    columns: 2
-    tiles:
-      - type: weather
-        entity: weather.maison
-        name: Météo
-        forecast: 3
-      - type: state
-        entity: sensor.exterieur_temperature
-        name: Extérieur
-        unit: "°C"
-        decimals: 1
+  - width: 1
+    rows:
+      - tiles:
+          - type: weather
+            entity: weather.maison
+            name: Météo
+            forecast: 3
+      - tiles:
+          - type: state
+            entity: sensor.exterieur_temperature
+            name: Extérieur
+            unit: "°C"
+            decimals: 1

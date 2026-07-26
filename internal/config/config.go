@@ -69,18 +69,26 @@ type Tile struct {
 	OffLabel string `yaml:"off_label"`
 }
 
-// Section est un groupe de tuiles disposées en grille.
-type Section struct {
-	Title   string `yaml:"title"`
-	Columns int    `yaml:"columns"`
-	Tiles   []Tile `yaml:"tiles"`
+// Row est un emplacement empilé dans une colonne : soit une grande tuile en
+// pleine largeur (1 tuile), soit deux petites tuiles côte à côte à demi-largeur
+// (2 tuiles).
+type Row struct {
+	Tiles []Tile `yaml:"tiles"`
+}
+
+// Column est une colonne verticale du layout portrait. Width est un poids
+// relatif (comme un flex-grow) : les largeurs des colonnes se répartissent au
+// prorata de ce poids, sans calcul de pixels.
+type Column struct {
+	Width float64 `yaml:"width"`
+	Rows  []Row   `yaml:"rows"`
 }
 
 // Config est le dashboard complet.
 type Config struct {
-	Screen   Screen    `yaml:"screen"`
-	Header   Header    `yaml:"header"`
-	Sections []Section `yaml:"sections"`
+	Screen  Screen   `yaml:"screen"`
+	Header  Header   `yaml:"header"`
+	Columns []Column `yaml:"columns"`
 }
 
 // Entities liste les entités référencées par la config, sans doublon. Sert à
@@ -88,11 +96,13 @@ type Config struct {
 func (c *Config) Entities() []string {
 	seen := make(map[string]bool)
 	var out []string
-	for _, s := range c.Sections {
-		for _, t := range s.Tiles {
-			if t.Entity != "" && !seen[t.Entity] {
-				seen[t.Entity] = true
-				out = append(out, t.Entity)
+	for _, col := range c.Columns {
+		for _, r := range col.Rows {
+			for _, t := range r.Tiles {
+				if t.Entity != "" && !seen[t.Entity] {
+					seen[t.Entity] = true
+					out = append(out, t.Entity)
+				}
 			}
 		}
 	}
@@ -120,30 +130,32 @@ func (c *Config) applyDefaults() {
 	if c.Header.Title == "" {
 		c.Header.Title = "Maison"
 	}
-	for i := range c.Sections {
-		s := &c.Sections[i]
-		if s.Columns <= 0 {
-			s.Columns = 3
+	for i := range c.Columns {
+		col := &c.Columns[i]
+		if col.Width <= 0 {
+			col.Width = 1
 		}
-		for j := range s.Tiles {
-			t := &s.Tiles[j]
-			if t.Type == "" {
-				t.Type = TileState
-			}
-			if t.Hours <= 0 {
-				t.Hours = 24
-			}
-			if t.Forecast <= 0 {
-				t.Forecast = 3
-			}
-			if t.Format == "" {
-				t.Format = "15:04"
-			}
-			if t.OnLabel == "" {
-				t.OnLabel = "Allumé"
-			}
-			if t.OffLabel == "" {
-				t.OffLabel = "Éteint"
+		for j := range col.Rows {
+			for k := range col.Rows[j].Tiles {
+				t := &col.Rows[j].Tiles[k]
+				if t.Type == "" {
+					t.Type = TileState
+				}
+				if t.Hours <= 0 {
+					t.Hours = 24
+				}
+				if t.Forecast <= 0 {
+					t.Forecast = 3
+				}
+				if t.Format == "" {
+					t.Format = "15:04"
+				}
+				if t.OnLabel == "" {
+					t.OnLabel = "Allumé"
+				}
+				if t.OffLabel == "" {
+					t.OffLabel = "Éteint"
+				}
 			}
 		}
 	}
@@ -162,27 +174,33 @@ func (c *Config) Validate() error {
 	if c.Screen.GrayLevels < 2 || c.Screen.GrayLevels > 256 {
 		return fmt.Errorf("screen.gray_levels: %d hors bornes (2..256)", c.Screen.GrayLevels)
 	}
-	if len(c.Sections) == 0 {
-		return fmt.Errorf("aucune section définie")
+	if len(c.Columns) != 2 {
+		return fmt.Errorf("columns: le layout portrait exige exactement 2 colonnes (%d fournies)", len(c.Columns))
 	}
-	for i, s := range c.Sections {
-		if len(s.Tiles) == 0 {
-			return fmt.Errorf("sections[%d] (%q): aucune tuile", i, s.Title)
+	for i, col := range c.Columns {
+		if len(col.Rows) == 0 {
+			return fmt.Errorf("columns[%d]: aucune ligne définie", i)
 		}
-		for j, t := range s.Tiles {
-			where := fmt.Sprintf("sections[%d].tiles[%d]", i, j)
-			switch t.Type {
-			case TileState, TileBinary, TileWeather, TileSparkline:
-				if t.Entity == "" {
-					return fmt.Errorf("%s: type %q exige `entity`", where, t.Type)
+		for j, row := range col.Rows {
+			where := fmt.Sprintf("columns[%d].rows[%d]", i, j)
+			if len(row.Tiles) != 1 && len(row.Tiles) != 2 {
+				return fmt.Errorf("%s: 1 tuile (grande) ou 2 tuiles (côte à côte) attendues, %d fournies", where, len(row.Tiles))
+			}
+			for k, t := range row.Tiles {
+				tileWhere := fmt.Sprintf("%s.tiles[%d]", where, k)
+				switch t.Type {
+				case TileState, TileBinary, TileWeather, TileSparkline:
+					if t.Entity == "" {
+						return fmt.Errorf("%s: type %q exige `entity`", tileWhere, t.Type)
+					}
+				case TileText:
+					if t.Text == "" && t.Name == "" {
+						return fmt.Errorf("%s: type text exige `text` ou `name`", tileWhere)
+					}
+				case TileClock:
+				default:
+					return fmt.Errorf("%s: type inconnu %q", tileWhere, t.Type)
 				}
-			case TileText:
-				if t.Text == "" && t.Name == "" {
-					return fmt.Errorf("%s: type text exige `text` ou `name`", where)
-				}
-			case TileClock:
-			default:
-				return fmt.Errorf("%s: type inconnu %q", where, t.Type)
 			}
 		}
 	}
