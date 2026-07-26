@@ -337,18 +337,22 @@ func (r *Renderer) drawWeatherTile(img *image.Gray, inner image.Rectangle, t con
 		cond = st.State
 	}
 
-	// Bloc courant : icône + température.
-	iconFace := r.face("icon", clampSize(float64(inner.Dy())*0.42, 20, 40))
+	// Bloc courant : icône + température, centrés verticalement sous l'en-tête.
+	iconSize := clampSize(float64(inner.Dy())*0.42, 20, 40)
+	tempSize := clampSize(float64(inner.Dy())*0.34, 16, 30)
+	iconFace := r.face("icon", iconSize)
+	tempFace := r.face("bold", tempSize)
+	baseline := centerBaseline(iconFace, top, inner.Max.Y)
+
 	x := inner.Min.X
 	if gl, okIcon := iconRune(weatherIcon(cond)); okIcon {
 		s := string(gl)
-		drawText(img, iconFace, x, top+ascent(iconFace), s, black)
+		drawText(img, iconFace, x, baseline, s, black)
 		x += measure(iconFace, s) + 6
 	}
-	tempFace := r.face("bold", clampSize(float64(inner.Dy())*0.34, 16, 30))
 	if temp, okTemp := st.AttrFloat("temperature"); okTemp {
 		s := fmt.Sprintf("%.0f°", temp)
-		drawText(img, tempFace, x, top+ascent(iconFace), s, black)
+		drawText(img, tempFace, x, baseline, s, black)
 		x += measure(tempFace, s)
 	}
 
@@ -375,25 +379,49 @@ func (r *Renderer) drawWeatherTile(img *image.Gray, inner image.Rectangle, t con
 	if baseX < x+6 {
 		return
 	}
-	dayFace := r.face("regular", 10)
-	fcIconFace := r.face("icon", clampSize(float64(inner.Dy())*0.22, 12, 18))
-	fcTempFace := r.face("bold", 11)
+
+	// Les échéances sont secondaires : leurs tailles se déduisent de celles du
+	// bloc courant *après* clamp, et non de la hauteur de la tuile. Deux jeux de
+	// clamps indépendants finiraient par se rejoindre sur leurs bornes dans une
+	// tuile courte, et les jours suivants s'afficheraient aussi gros que le jour
+	// courant.
+	labels := make([]string, n)
+	for i := 0; i < n; i++ {
+		labels[i] = fmt.Sprintf("%.0f°", fc[i].Temperature)
+		if fc[i].TempLow != nil {
+			labels[i] = fmt.Sprintf("%.0f/%.0f°", *fc[i].TempLow, fc[i].Temperature)
+		}
+	}
+	widest := labels[0]
+	for _, s := range labels[1:] {
+		if len(s) > len(widest) {
+			widest = s
+		}
+	}
+
+	dayFace := r.face("regular", clampSize(tempSize*0.40, 8, 13))
+	fcIconFace := r.face("icon", clampSize(iconSize*0.50, 10, 20))
+	// Une seule taille pour toute la ligne de températures, calée sur le libellé
+	// le plus large : des colonnes à des tailles différentes se verraient.
+	fcTempFace := r.fitFace("bold", widest, colW-4, clampSize(tempSize*0.55, 9, 17), 8)
+
+	total := lineHeight(dayFace) + 1 + lineHeight(fcIconFace) + lineHeight(fcTempFace)
+	y0 := top + (inner.Max.Y-top-total)/2
+	if y0 < top {
+		y0 = top
+	}
 
 	for i := 0; i < n; i++ {
 		e := fc[i]
 		cx := baseX + i*colW + colW/2
-		y := top
+		y := y0
 		drawTextCenter(img, dayFace, cx, y+ascent(dayFace), frDayAbbr[int(e.DateTime.Weekday())], grayDark)
 		y += lineHeight(dayFace) + 1
 		if gl, okIcon := iconRune(weatherIcon(e.Condition)); okIcon {
 			drawTextCenter(img, fcIconFace, cx, y+ascent(fcIconFace), string(gl), black)
 		}
 		y += lineHeight(fcIconFace)
-		label := fmt.Sprintf("%.0f°", e.Temperature)
-		if e.TempLow != nil {
-			label = fmt.Sprintf("%.0f/%.0f°", *e.TempLow, e.Temperature)
-		}
-		drawTextCenter(img, fcTempFace, cx, y+ascent(fcTempFace), label, black)
+		drawTextCenter(img, fcTempFace, cx, y+ascent(fcTempFace), labels[i], black)
 	}
 }
 
