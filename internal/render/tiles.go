@@ -62,7 +62,7 @@ func (r *Renderer) drawTile(img *image.Gray, box image.Rectangle, t config.Tile,
 // tileHeader écrit le libellé en haut à gauche et l'icône en haut à droite,
 // puis renvoie l'ordonnée sous cette ligne. Mutualisé par la plupart des types.
 func (r *Renderer) tileHeader(img *image.Gray, inner image.Rectangle, name, icon string, iconShade uint8) int {
-	nameFace := r.face("regular", 12)
+	nameFace := r.face("bold", 12)
 	iconW := 0
 	if gl, ok := iconRune(icon); ok {
 		size := clampSize(float64(inner.Dy())*0.32, 14, 22)
